@@ -1,0 +1,21 @@
+image: node:24
+
+definitions:
+  caches:
+    npm: ~/.npm
+  steps:
+    - step: &ci
+        name: Lint, test, build
+        caches:
+          - npm
+        script:
+          - npm ci
+          - npx nx run-many -t lint test build --parallel=3
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *ci
+  branches:
+    main:
+      - step: *ci
