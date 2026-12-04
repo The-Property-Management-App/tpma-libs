@@ -4,6 +4,9 @@ definitions:
   caches:
     npm: ~/.npm
   steps:
+    - step: &check_affected
+        script:
+          - npx nx affected -t lint,test --base=origin/main --parallel=3
     - step: &ci
         name: Lint, test, build
         caches:
@@ -21,7 +24,7 @@ definitions:
 pipelines:
   pull-requests:
     '**':
-      - step: *ci
+      - step: *check_affected
   branches:
     main:
       - step: *ci
