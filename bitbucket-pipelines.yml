@@ -5,8 +5,13 @@ definitions:
     npm: ~/.npm
   steps:
     - step: &check_affected
+        name: Check affected
+        caches:
+          - npm
         script:
+          - npm ci
           - npx nx affected -t lint,test --base=origin/main --parallel=3
+
     - step: &ci
         name: Lint, test, build
         caches:
@@ -14,6 +19,7 @@ definitions:
         script:
           - npm ci
           - npx nx run-many -t lint test build --parallel=3
+
     - step: &github_mirror
         name: Mirror to GitHub
         clone:
