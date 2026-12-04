@@ -26,13 +26,10 @@ const eslintConfig = [
                         "^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$"
                     ],
                     depConstraints: [
-                        {
-                            sourceTag: "*",
-                            onlyDependOnLibsWithTags: [
-                                "*"
-                            ]
-                        }
-                    ]
+                      { sourceTag: 'type:util', onlyDependOnLibsWithTags: ['type:util'] },
+                      { sourceTag: 'type:data-access', onlyDependOnLibsWithTags: ['type:data-access', 'type:util'] },
+                      { sourceTag: 'scope:shared', onlyDependOnLibsWithTags: ['scope:shared'] },
+                    ],
                 }
             ]
         }

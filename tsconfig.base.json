@@ -20,6 +20,18 @@
     "paths": {
       "@tpma/entitlements": [
         "./libs/entitlements/src/index.ts"
+      ],
+      "@tpma/auth": [
+        "./libs/auth/src/index.ts"
+      ],
+      "@tpma/feature-flags": [
+        "./libs/feature-flags/src/index.ts"
+      ],
+      "@tpma/error-handling": [
+        "./libs/error-handling/src/index.ts"
+      ],
+      "@tpma/graphql-client": [
+        "./libs/graphql-client/src/index.ts"
       ]
     }
   },
