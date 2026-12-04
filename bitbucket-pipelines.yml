@@ -11,11 +11,17 @@ definitions:
         script:
           - npm ci
           - npx nx run-many -t lint test build --parallel=3
-
-pipelines:
+    - step: &github_mirror
+        name: Mirror to GitHub
+        clone:
+          depth: full
+        script:
+          - git push --force https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-libs.git HEAD:main
+          - git push --force --tags https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-libs.git
   pull-requests:
     '**':
       - step: *ci
   branches:
     main:
       - step: *ci
+      - step: *github_mirror
