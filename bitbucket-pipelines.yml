@@ -18,6 +18,7 @@ definitions:
         script:
           - git push --force https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-libs.git HEAD:main
           - git push --force --tags https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-libs.git
+pipelines:
   pull-requests:
     '**':
       - step: *ci
