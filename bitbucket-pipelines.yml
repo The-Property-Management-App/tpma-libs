@@ -26,6 +26,8 @@ definitions:
 
     - step: &check_affected
         name: Check affected
+        artifacts:
+          - coverage/**
         caches:
           - npm
         script:
@@ -35,6 +37,8 @@ definitions:
 
     - step: &ci
         name: Lint, test, build
+        artifacts:
+          - coverage/**
         caches:
           - npm
         script:
