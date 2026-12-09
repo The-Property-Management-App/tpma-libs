@@ -23,13 +23,6 @@
         "production",
         "^production"
       ]
-    },
-    "@nx/angular:unit-test": {
-      "cache": true,
-      "inputs": [
-        "default",
-        "^production"
-      ]
     }
   },
   "release": {
@@ -47,6 +40,13 @@
     }
   },
   "plugins": [
+    {
+      "plugin": "@nx/vitest",
+      "options": {
+        "testTargetName": "test",
+        "testMode": "run"
+      }
+    },
     {
       "plugin": "@nx/eslint/plugin",
       "options": {
