@@ -4,12 +4,16 @@ clone:
   depth: full
 
 definitions:
+  services:
+    docker:
+      memory: 3072
   caches:
     npm: ~/.npm
     sonar: ~/.sonar/cache
   steps:
     - step: &build-test-sonarcloud
         name: SonarQube Cloud scan
+        size: 2x
         caches:
           - sonar
         script:
