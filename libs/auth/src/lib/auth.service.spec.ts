@@ -1,17 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { AuthService } from './auth.service';
 import { CLAIMS_MAPPER, TokenClaims } from './claims-mapper';
 import { TpmaIdentity, TpmaUser } from './models';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let isAuthenticated$: BehaviorSubject<{ isAuthenticated: boolean }>;
   let oidc: {
+    isAuthenticated$: BehaviorSubject<{ isAuthenticated: boolean }>;
     checkAuth: ReturnType<typeof vi.fn>;
     getPayloadFromAccessToken: ReturnType<typeof vi.fn>;
     authorize: ReturnType<typeof vi.fn>;
-    logoff: ReturnType<typeof vi.fn>;
+    logoffAndRevokeTokens: ReturnType<typeof vi.fn>;
   };
   let mapper: { map: ReturnType<typeof vi.fn<(claims: TokenClaims) => TpmaIdentity>> };
 
@@ -24,11 +26,13 @@ describe('AuthService', () => {
   };
 
   beforeEach(() => {
+    isAuthenticated$ = new BehaviorSubject({ isAuthenticated: false });
     oidc = {
+      isAuthenticated$,
       checkAuth: vi.fn(),
       getPayloadFromAccessToken: vi.fn(),
       authorize: vi.fn(),
-      logoff: vi.fn(() => of(null)),
+      logoffAndRevokeTokens: vi.fn(() => of(null)),
     };
     mapper = { map: vi.fn<(claims: TokenClaims) => TpmaIdentity>(() => ({ roles: ['RESIDENT'], orgs: ['org-1'] })) };
 
@@ -44,6 +48,63 @@ describe('AuthService', () => {
   it('starts unauthenticated', () => {
     expect(service.user()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
+  });
+
+  describe('isAuthenticated$ sync', () => {
+    const claims = { sub: 'user-1', name: 'Test User', email: 'test@example.com' };
+
+    it('does not read the token while unauthenticated', () => {
+      expect(oidc.getPayloadFromAccessToken).not.toHaveBeenCalled();
+      expect(service.user()).toBeNull();
+    });
+
+    it('sets the user when the session becomes authenticated', () => {
+      oidc.getPayloadFromAccessToken.mockReturnValue(of(claims));
+
+      isAuthenticated$.next({ isAuthenticated: true });
+
+      expect(service.user()).toEqual(user);
+      expect(service.isAuthenticated()).toBe(true);
+      expect(mapper.map).toHaveBeenCalledWith(claims);
+    });
+
+    it('refreshes the user after a token renewal', () => {
+      oidc.getPayloadFromAccessToken.mockReturnValue(of(claims));
+      isAuthenticated$.next({ isAuthenticated: true });
+
+      mapper.map.mockReturnValue({ roles: ['ADMIN'], orgs: ['org-2'] });
+      oidc.getPayloadFromAccessToken.mockReturnValue(of({ ...claims, name: 'Renamed' }));
+      isAuthenticated$.next({ isAuthenticated: true });
+
+      expect(service.user()).toEqual({ ...user, name: 'Renamed', roles: ['ADMIN'], orgs: ['org-2'] });
+    });
+
+    it('clears the user when the session is lost (renew failure or logout)', () => {
+      oidc.getPayloadFromAccessToken.mockReturnValue(of(claims));
+      isAuthenticated$.next({ isAuthenticated: true });
+
+      isAuthenticated$.next({ isAuthenticated: false });
+
+      expect(service.user()).toBeNull();
+      expect(service.isAuthenticated()).toBe(false);
+    });
+
+    it('clears the user when an authenticated session has no token payload', () => {
+      service.user.set(user);
+      oidc.getPayloadFromAccessToken.mockReturnValue(of(null));
+
+      isAuthenticated$.next({ isAuthenticated: true });
+
+      expect(service.user()).toBeNull();
+    });
+
+    it('unsubscribes when the injector is destroyed', () => {
+      expect(isAuthenticated$.observed).toBe(true);
+
+      TestBed.resetTestingModule();
+
+      expect(isAuthenticated$.observed).toBe(false);
+    });
   });
 
   describe('init', () => {
@@ -123,17 +184,17 @@ describe('AuthService', () => {
     expect(oidc.authorize).toHaveBeenCalledOnce();
   });
 
-  it('logout clears the user and logs off', () => {
+  it('logout clears the user, logs off and revokes tokens', () => {
     const logoff$ = of(null);
     const subscribe = vi.spyOn(logoff$, 'subscribe');
-    oidc.logoff.mockReturnValue(logoff$);
+    oidc.logoffAndRevokeTokens.mockReturnValue(logoff$);
     service.user.set(user);
 
     service.logout();
 
     expect(service.user()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
-    expect(oidc.logoff).toHaveBeenCalledOnce();
+    expect(oidc.logoffAndRevokeTokens).toHaveBeenCalledOnce();
     expect(subscribe).toHaveBeenCalledOnce();
   });
 });
