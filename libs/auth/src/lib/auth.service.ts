@@ -1,9 +1,10 @@
 import { computed, inject, Injectable, signal, DestroyRef } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { map, Observable, of, switchMap, tap } from 'rxjs';
-import { CLAIMS_MAPPER, TokenClaims } from './claims-mapper';
+import { catchError, map, Observable, of, shareReplay, switchMap, take, tap } from 'rxjs';
+import { CLAIMS_MAPPER, TokenClaims, TPMA_GRAPHQL_URL } from './claims-mapper';
 import { TpmaRole, TpmaUser } from './models';
+import { HttpClient } from "@angular/common/http";
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -11,6 +12,8 @@ export class AuthService {
   private readonly mapper = inject(CLAIMS_MAPPER);
 
   readonly user = signal<TpmaUser | null>(null);
+  private readonly http = inject(HttpClient);
+  private readonly graphqlUrl = inject(TPMA_GRAPHQL_URL);
   readonly isAuthenticated = computed(() => this.user() !== null);
 
   constructor() {
@@ -51,5 +54,31 @@ export class AuthService {
       email: claims['email'] as string | undefined,
       ...this.mapper.map(claims),
     };
+  }
+
+  private readonly entitlements$: Observable<ReadonlySet<string>> = this.oidc.isAuthenticated$.pipe(
+    switchMap(({ isAuthenticated }) =>
+      isAuthenticated && this.graphqlUrl
+        ? this.http
+          .post<{ data?: { me?: { entitlements: string[] } } }>(this.graphqlUrl, {
+            query: '{ me { entitlements } }',
+          })
+          .pipe(
+            map((r) => r.data?.me?.entitlements ?? []),
+            catchError(() => of<string[]>([])),
+          )
+        : of<string[]>([]),
+    ),
+    map((list) => new Set(list)),
+    shareReplay({ bufferSize: 1, refCount: false }),
+  );
+  readonly entitlements = toSignal(this.entitlements$, { initialValue: new Set<string>() });
+  hasEntitlement(required: string): boolean {
+    const set = this.entitlements();
+    return set.has('*') || set.has(required);
+  }
+  /** Emits once, after the current entitlements have loaded. Used by the guard. */
+  entitlementsReady(): Observable<ReadonlySet<string>> {
+    return this.entitlements$.pipe(take(1));
   }
 }
