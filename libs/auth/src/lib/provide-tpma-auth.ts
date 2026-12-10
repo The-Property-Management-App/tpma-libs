@@ -1,4 +1,3 @@
-// provide-tpma-auth.ts
 import { EnvironmentProviders, inject, makeEnvironmentProviders, provideAppInitializer } from '@angular/core';
 import { LogLevel, provideAuth } from 'angular-auth-oidc-client';
 import { firstValueFrom } from 'rxjs';
@@ -16,10 +15,11 @@ export function provideTpmaAuth(cfg: TpmaAuthConfig): EnvironmentProviders {
         redirectUrl: window.location.origin,
         postLogoutRedirectUri: window.location.origin,
         scope: 'openid profile email',
-        responseType: 'code',          // auth code flow; the library adds PKCE
+        responseType: 'code',
         silentRenew: true,
         useRefreshToken: true,
         logLevel: LogLevel.Warn,
+        disableRefreshTokenOfflineAccessScopeWarning: true,
       },
     }),
     { provide: CLAIMS_MAPPER, useValue: cfg.mapper },
