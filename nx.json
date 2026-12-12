@@ -23,6 +23,13 @@
         "production",
         "^production"
       ]
+    },
+    "@nx/angular:unit-test": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production"
+      ]
     }
   },
   "release": {

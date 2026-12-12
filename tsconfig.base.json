@@ -32,6 +32,9 @@
       ],
       "@tpma/graphql-client": [
         "./libs/graphql-client/src/index.ts"
+      ],
+      "@tpma/ui": [
+        "./libs/ui/src/index.ts"
       ]
     }
   },
