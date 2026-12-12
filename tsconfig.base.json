@@ -35,6 +35,9 @@
       ],
       "@tpma/ui": [
         "./libs/ui/src/index.ts"
+      ],
+      "@tpma/flags": [
+        "./libs/flags/src/index.ts"
       ]
     }
   },
