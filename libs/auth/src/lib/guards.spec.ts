@@ -2,12 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { AuthService } from './auth.service';
 import { Observable, Subject, firstValueFrom, of } from 'rxjs';
-import { authGuard, entitlementGuard, roleGuard } from './guards';
+import { authGuard, entitlementGuard } from './guards';
 
 describe('guards', () => {
   let auth: {
     isAuthenticated: ReturnType<typeof vi.fn>;
-    hasRole: ReturnType<typeof vi.fn>;
     login: ReturnType<typeof vi.fn>;
     entitlementsReady: ReturnType<typeof vi.fn>;
   };
@@ -16,7 +15,7 @@ describe('guards', () => {
   const state = {} as RouterStateSnapshot;
 
   beforeEach(() => {
-    auth = { isAuthenticated: vi.fn(), hasRole: vi.fn(), login: vi.fn(), entitlementsReady: vi.fn() };
+    auth = { isAuthenticated: vi.fn(), login: vi.fn(), entitlementsReady: vi.fn() };
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
     });
@@ -40,32 +39,15 @@ describe('guards', () => {
     });
   });
 
-  describe('roleGuard', () => {
-    const run = (...roles: Parameters<typeof roleGuard>) =>
-      TestBed.runInInjectionContext(() => roleGuard(...roles)(route, state));
-
-    it('allows users with a required role', () => {
-      auth.hasRole.mockReturnValue(true);
-
-      expect(run('ADMIN', 'MANAGER')).toBe(true);
-      expect(auth.hasRole).toHaveBeenCalledWith('ADMIN', 'MANAGER');
-    });
-
-    it('redirects users without a required role to /forbidden', () => {
-      auth.hasRole.mockReturnValue(false);
-
-      const result = run('ADMIN');
-
+  describe('entitlementGuard', () => {
+    const run = (...required: string[]) =>
+      TestBed.runInInjectionContext(
+        () => entitlementGuard(...required)(route, state) as Observable<boolean | UrlTree>,
+      );
+    const expectForbidden = (result: boolean | UrlTree) => {
       expect(result).toBeInstanceOf(UrlTree);
       expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/forbidden');
-    });
-  });
-
-  describe('entitlementGuard', () => {
-    const run = (required: string) =>
-      TestBed.runInInjectionContext(
-        () => entitlementGuard(required)(route, state) as Observable<boolean | UrlTree>,
-      );
+    };
     const ready = (...list: string[]) => auth.entitlementsReady.mockReturnValue(of(new Set(list)));
 
     it('allows users with the required entitlement', async () => {
@@ -74,10 +56,22 @@ describe('guards', () => {
       await expect(firstValueFrom(run('lease:read'))).resolves.toBe(true);
     });
 
+    it('allows users with every one of several required entitlements', async () => {
+      ready('catalog:read', 'lease:read', 'payment:create');
+
+      await expect(firstValueFrom(run('lease:read', 'payment:create'))).resolves.toBe(true);
+    });
+
     it('allows users with the "*" wildcard', async () => {
       ready('*');
 
       await expect(firstValueFrom(run('payment:create'))).resolves.toBe(true);
+    });
+
+    it('allows users with the "*" wildcard for several required entitlements', async () => {
+      ready('*');
+
+      await expect(firstValueFrom(run('lease:read', 'payment:create'))).resolves.toBe(true);
     });
 
     it.each([
@@ -86,10 +80,16 @@ describe('guards', () => {
     ])('redirects users with %s to /forbidden', async (_label, list) => {
       ready(...list);
 
-      const result = await firstValueFrom(run('lease:read'));
+      expectForbidden(await firstValueFrom(run('lease:read')));
+    });
 
-      expect(result).toBeInstanceOf(UrlTree);
-      expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/forbidden');
+    it.each([
+      ['only the first', ['lease:read']],
+      ['only the second', ['payment:create']],
+    ])('redirects users holding %s of two required entitlements to /forbidden', async (_label, list) => {
+      ready(...list);
+
+      expectForbidden(await firstValueFrom(run('lease:read', 'payment:create')));
     });
 
     it('does not match on prefixes or case', async () => {
