@@ -1,0 +1,77 @@
+:root {
+  --tpma-primary: #334155;
+  --tpma-primary-hover: #1e293b;
+  --tpma-primary-foreground: #ffffff;
+  --tpma-accent: #4f46e5;
+  --tpma-surface: #ffffff;
+  --tpma-surface-muted: #f8fafc;
+  --tpma-border: #e2e8f0;
+  --tpma-text: #0f172a;
+  --tpma-text-muted: #475569;
+}
+
+/* Vacation rentals org */
+[data-org='palmetto-pearl'] {
+  --tpma-primary: #0f766e;
+  --tpma-primary-hover: #115e59;
+  --tpma-primary-foreground: #ffffff;
+  --tpma-accent: #ea580c;
+  --tpma-surface: #ffffff;
+  --tpma-surface-muted: #f0fdfa;
+  --tpma-border: #ccfbf1;
+  --tpma-text: #134e4a;
+  --tpma-text-muted: #475569;
+}
+
+/* Single-family homes org */
+[data-org='havenwood'] {
+  --tpma-primary: #166534;
+  --tpma-primary-hover: #14532d;
+  --tpma-primary-foreground: #ffffff;
+  --tpma-accent: #d97706;
+  --tpma-surface: #ffffff;
+  --tpma-surface-muted: #f7fee7;
+  --tpma-border: #dcfce7;
+  --tpma-text: #14532d;
+  --tpma-text-muted: #475569;
+}
+.tpma-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.tpma-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tpma-btn[data-variant='primary'] {
+  background: var(--tpma-primary);
+  color: var(--tpma-primary-foreground);
+}
+.tpma-btn[data-variant='primary']:hover:not(:disabled) {
+  background: var(--tpma-primary-hover);
+}
+.tpma-btn[data-variant='secondary'] {
+  background: var(--tpma-surface);
+  color: var(--tpma-text);
+  border-color: var(--tpma-border);
+}
+.tpma-btn[data-variant='secondary']:hover:not(:disabled) {
+  background: var(--tpma-surface-muted);
+}
+.tpma-btn[data-variant='ghost'] {
+  background: transparent;
+  color: var(--tpma-text);
+}
+.tpma-btn[data-variant='ghost']:hover:not(:disabled) {
+  background: var(--tpma-surface-muted);
+}
