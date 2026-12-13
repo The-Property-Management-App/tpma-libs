@@ -1,3 +1,3 @@
-export * from './badge.component'
-export * from './button.directive'
-export * from './card.component'
+export * from './badge/badge.component'
+export * from './button/button.directive'
+export * from './card/card.component'
