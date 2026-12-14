@@ -19,7 +19,7 @@ export function provideTpmaAuth(cfg: TpmaAuthConfig): EnvironmentProviders {
       config: {
         authority: cfg.authority,
         clientId: cfg.clientId,
-        redirectUrl: `${window.location.origin}/${cfg.postLoginPath ?? ''}`,
+        redirectUrl: window.location.origin + (cfg.postLoginPath ?? ''),
         postLogoutRedirectUri: window.location.origin,
         scope: 'openid profile email',
         responseType: 'code',
