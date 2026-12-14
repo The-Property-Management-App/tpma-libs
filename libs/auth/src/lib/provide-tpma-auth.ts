@@ -10,7 +10,8 @@ export interface TpmaAuthConfig {
   mapper: ClaimsMapper;
   /** URL prefixes that get the bearer token, e.g. ['http://localhost:3000/'] */
   secureRoutes?: string[];
-  graphqlUrl?: string
+  graphqlUrl?: string;
+  postLoginPath?: string;
 }
 export function provideTpmaAuth(cfg: TpmaAuthConfig): EnvironmentProviders {
   return makeEnvironmentProviders([
@@ -18,7 +19,7 @@ export function provideTpmaAuth(cfg: TpmaAuthConfig): EnvironmentProviders {
       config: {
         authority: cfg.authority,
         clientId: cfg.clientId,
-        redirectUrl: window.location.origin,
+        redirectUrl: `${window.location.origin}/${cfg.postLoginPath ?? ''}`,
         postLogoutRedirectUri: window.location.origin,
         scope: 'openid profile email',
         responseType: 'code',
