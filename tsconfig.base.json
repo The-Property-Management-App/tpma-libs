@@ -38,6 +38,9 @@
       ],
       "@tpma/flags": [
         "./libs/flags/src/index.ts"
+      ],
+      "@tpma/api-client": [
+        "./libs/api-client/src/index.ts"
       ]
     }
   },
