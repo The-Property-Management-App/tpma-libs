@@ -1,0 +1,8 @@
+/* Tailwind colour tokens for TPMA, driven by the per-org --tpma-* variables */
+@theme inline {
+  --color-brand: var(--tpma-primary);
+  --color-brand-softer: color-mix(in oklab, var(--tpma-primary) 12%, white);
+  --color-brand-subtle: color-mix(in oklab, var(--tpma-primary) 30%, white);
+  --color-fg-brand-strong: color-mix(in oklab, var(--tpma-primary) 80%, black);
+  --color-fg-brand-softer: color-mix(in oklab, var(--tpma-primary) 8%, white);
+}
