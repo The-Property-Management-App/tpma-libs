@@ -114,11 +114,7 @@ describe('AuthService', () => {
       expect(service.user()).toBeNull();
     });
 
-    // KNOWN BUG: entitlements$ uses shareReplay({ refCount: false }), so its
-    // subscription to isAuthenticated$ outlives the service. Verified: switching
-    // to refCount: true makes this pass. Marked it.fails until that is fixed;
-    // vitest will flag it then, and it should go back to a plain `it`.
-    it.fails('unsubscribes when the injector is destroyed', () => {
+    it('unsubscribes when the injector is destroyed', () => {
       expect(isAuthenticated$.observed).toBe(true);
 
       TestBed.resetTestingModule();
