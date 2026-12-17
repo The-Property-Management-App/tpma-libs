@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { CLAIMS_MAPPER, TokenClaims, TPMA_GRAPHQL_URL } from './claims-mapper';
 import { TpmaIdentity, TpmaUser } from './models';
@@ -17,6 +17,7 @@ describe('AuthService', () => {
     getPayloadFromAccessToken: ReturnType<typeof vi.fn>;
     authorize: ReturnType<typeof vi.fn>;
     logoffAndRevokeTokens: ReturnType<typeof vi.fn>;
+    forceRefreshSession: ReturnType<typeof vi.fn>;
   };
   let mapper: { map: ReturnType<typeof vi.fn<(claims: TokenClaims) => TpmaIdentity>> };
 
@@ -36,7 +37,9 @@ describe('AuthService', () => {
       getPayloadFromAccessToken: vi.fn(),
       authorize: vi.fn(),
       logoffAndRevokeTokens: vi.fn(() => of(null)),
+      forceRefreshSession: vi.fn(),
     };
+    sessionStorage.clear();
     mapper = { map: vi.fn<(claims: TokenClaims) => TpmaIdentity>(() => ({ roles: ['RESIDENT'], orgs: ['org-1'] })) };
 
     setup(null);
@@ -59,6 +62,7 @@ describe('AuthService', () => {
 
   afterEach(() => {
     http.verify();
+    sessionStorage.clear();
   });
 
   it('starts unauthenticated', () => {
@@ -195,9 +199,70 @@ describe('AuthService', () => {
     });
   });
 
-  it('login delegates to authorize', () => {
-    service.login();
-    expect(oidc.authorize).toHaveBeenCalledOnce();
+  describe('login', () => {
+    const RETURN_URL_KEY = 'tpma_return_url';
+
+    it('delegates to authorize without storing anything when no return URL is given', () => {
+      service.login();
+      expect(oidc.authorize).toHaveBeenCalledOnce();
+      expect(sessionStorage.getItem(RETURN_URL_KEY)).toBeNull();
+    });
+
+    it('stores an in-app path before redirecting to the identity provider', () => {
+      oidc.authorize.mockImplementation(() => {
+        // Must already be stored when the browser leaves the page.
+        expect(sessionStorage.getItem(RETURN_URL_KEY)).toBe('/book/pp-1?guests=2');
+      });
+      service.login('/book/pp-1?guests=2');
+      expect(oidc.authorize).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['an absolute URL', 'https://evil.example/phish'],
+      ['a protocol-relative URL', '//evil.example/phish'],
+      ['a relative path', 'account/stays'],
+      ['an empty string', ''],
+    ])('does not store %s, but still logs in', (_label, returnUrl) => {
+      service.login(returnUrl);
+      expect(sessionStorage.getItem(RETURN_URL_KEY)).toBeNull();
+      expect(oidc.authorize).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('consumeReturnUrl', () => {
+    const RETURN_URL_KEY = 'tpma_return_url';
+
+    it('returns null when nothing is stored', () => {
+      expect(service.consumeReturnUrl()).toBeNull();
+    });
+
+    it('returns the URL stored by login, once', () => {
+      service.login('/account/stays');
+      expect(service.consumeReturnUrl()).toBe('/account/stays');
+      expect(sessionStorage.getItem(RETURN_URL_KEY)).toBeNull();
+      expect(service.consumeReturnUrl()).toBeNull();
+    });
+
+    it.each([
+      ['an absolute URL', 'https://evil.example/phish'],
+      ['a protocol-relative URL', '//evil.example/phish'],
+      ['a relative path', 'account/stays'],
+    ])('rejects and removes %s planted directly in storage', (_label, value) => {
+      sessionStorage.setItem(RETURN_URL_KEY, value);
+      expect(service.consumeReturnUrl()).toBeNull();
+      expect(sessionStorage.getItem(RETURN_URL_KEY)).toBeNull();
+    });
+
+    it('treats an empty stored value as nothing stored', () => {
+      sessionStorage.setItem(RETURN_URL_KEY, '');
+      expect(service.consumeReturnUrl()).toBeNull();
+    });
+  });
+
+  it('logout drops any pending return URL', () => {
+    service.login('/account/lease');
+    service.logout();
+    expect(service.consumeReturnUrl()).toBeNull();
   });
 
   it('logout clears the user, logs off and revokes tokens', () => {
@@ -231,6 +296,16 @@ describe('AuthService', () => {
     });
 
     describe('without a GraphQL URL', () => {
+      it('refreshSession emits the user with no entitlements and no API call', async () => {
+        oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: true }));
+
+        const result = await firstValueFrom(service.refreshSession());
+
+        expect(result?.sub).toBe('user-1');
+        expect(service.entitlements().size).toBe(0);
+        http.expectNone(() => true);
+      });
+
       it('never calls the API and grants nothing, even when authenticated', () => {
         signIn();
 
@@ -321,8 +396,91 @@ describe('AuthService', () => {
         expect([...service.entitlements()]).toEqual(['*']);
       });
 
+      describe('refreshSession', () => {
+        it('forces a refresh, reloads the user and entitlements, then emits the user', () => {
+          oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: true }));
+          const next = vi.fn();
+
+          service.refreshSession().subscribe(next);
+          expect(oidc.forceRefreshSession).toHaveBeenCalledOnce();
+          expect(service.user()?.sub).toBe('user-1');
+          // Holds the emission until entitlements arrive, so callers can navigate safely.
+          expect(next).not.toHaveBeenCalled();
+
+          expectMeQuery().flush({ data: { me: { entitlements: ['reservation:read'] } } });
+
+          expect(next).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sub: 'user-1' }));
+          expect(service.hasEntitlement('reservation:read')).toBe(true);
+        });
+
+        it('makes entitlementsReady emit the refreshed set', async () => {
+          oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: true }));
+          service.refreshSession().subscribe();
+          expectMeQuery().flush({ data: { me: { entitlements: ['lease:read'] } } });
+
+          expect([...(await firstValueFrom(service.entitlementsReady()))]).toEqual(['lease:read']);
+        });
+
+        it('clears the user and entitlements without an API call when no longer authenticated', async () => {
+          signIn();
+          expectMeQuery().flush({ data: { me: { entitlements: ['lease:read'] } } });
+          oidc.getPayloadFromAccessToken.mockClear();
+          oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: false }));
+
+          await expect(firstValueFrom(service.refreshSession())).resolves.toBeNull();
+
+          expect(oidc.getPayloadFromAccessToken).not.toHaveBeenCalled();
+          expect(service.user()).toBeNull();
+          expect(service.entitlements().size).toBe(0);
+          http.expectNone(URL);
+        });
+
+        it('treats a refreshed session with no token payload as signed out', async () => {
+          oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: true }));
+          oidc.getPayloadFromAccessToken.mockReturnValue(of(null));
+
+          await expect(firstValueFrom(service.refreshSession())).resolves.toBeNull();
+
+          expect(service.entitlements().size).toBe(0);
+          http.expectNone(URL);
+        });
+
+        it('still emits the user, with no entitlements, when `me` fails', () => {
+          oidc.forceRefreshSession.mockReturnValue(of({ isAuthenticated: true }));
+          const next = vi.fn();
+
+          service.refreshSession().subscribe(next);
+          expectMeQuery().flush('boom', { status: 500, statusText: 'Server Error' });
+
+          expect(next).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sub: 'user-1' }));
+          expect(service.entitlements().size).toBe(0);
+        });
+
+        it('propagates a failed refresh and leaves the current state alone', async () => {
+          signIn();
+          expectMeQuery().flush({ data: { me: { entitlements: ['lease:read'] } } });
+          oidc.forceRefreshSession.mockReturnValue(throwError(() => new Error('refresh token expired')));
+
+          await expect(firstValueFrom(service.refreshSession())).rejects.toThrow('refresh token expired');
+
+          expect(service.user()?.sub).toBe('user-1');
+          expect(service.hasEntitlement('lease:read')).toBe(true);
+        });
+
+        it('does nothing until subscribed', () => {
+          const refresh$ = new Subject<{ isAuthenticated: boolean }>();
+          oidc.forceRefreshSession.mockReturnValue(refresh$);
+
+          const result = service.refreshSession();
+
+          expect(refresh$.observed).toBe(false);
+          result.subscribe();
+          expect(refresh$.observed).toBe(true);
+        });
+      });
+
       describe('entitlementsReady', () => {
-        // KNOWN BUG: shareReplay still holds the empty set from the signed-out
+        // KNOWN BUG: the ReplaySubject still holds the empty set from the signed-out
         // state, so right after sign-in this emits {} before `me` returns and
         // entitlementGuard redirects to /forbidden. Marked it.fails until fixed;
         // vitest will flag it then, and it should go back to a plain `it`.

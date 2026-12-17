@@ -9,6 +9,7 @@ export default defineConfig(() => ({
   resolve: { tsconfigPaths: true },
   test: {
     name: 'flags',
+    passWithNoTests: false,
     globals: true,
     environment: 'jsdom',
     setupFiles: ['src/test-setup.ts'],
