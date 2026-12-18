@@ -4,6 +4,11 @@
   "license": "MIT",
   "scripts": {},
   "private": true,
+  "overrides": {
+    "@angular/build": {
+      "vite": "8.3.7"
+    }
+  },
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "^3.1.0",
     "@analogjs/vitest-angular": "^3.1.0",
